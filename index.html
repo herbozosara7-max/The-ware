@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Juego Arreglado Celular</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: Arial, sans-serif; touch-action: none; }
+        
+        /* Contenedor del juego */
+        #game-container { position: relative; width: 100vw; height: 100vh; background: #111; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* Menú Inicial */
+        #menu { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.9); display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; z-index: 10; color: white;
+        }
+        .arma-btn { 
+            padding: 15px; margin: 10px; width: 200px; font-size: 18px; 
+            border: 2px solid white; background: #333; color: white; border-radius: 10px;
+        }
+        #btn-iniciar { background: #28a745; display: none; font-weight: bold; margin-top: 20px; }
+
+        /* Controles de Celular */
+        #ui-controls { 
+            position: absolute; bottom: 10px; left: 0; width: 100%; 
+            display: none; justify-content: space-between; padding: 0 20px; pointer-events: none;
+        }
+        .d-pad { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(2, 60px); gap: 5px; pointer-events: auto; }
+        .btn-dir { 
+            width: 60px; height: 60px; background: rgba(255,255,255,0.2); 
+            border: 1px solid white; border-radius: 50%; display: flex; 
+            align-items: center; justify-content: center; color: white; font-size: 24px;
+        }
+        .btn-shoot { 
+            width: 90px; height: 90px; background: rgba(255,0,0,0.5); 
+            border: 3px solid white; border-radius: 50%; pointer-events: auto;
+            color: white; font-weight: bold; display: flex; align-items: center; justify-content: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Menú -->
+    <div id="menu">
+        <h1>MI JUEGO 2D</h1>
+        <p>Elige tu arma:</p>
+        <button class="arma-btn" onclick="seleccionar('sniper')">Sniper</button>
+        <button class="arma-btn" onclick="seleccionar('minigun')">Minigun</button>
+        <button class="arma-btn" onclick="seleccionar('lanzallamas')" style="color:orange">🔥 LANZALLAMAS 🔥</button>
+        <button id="btn-iniciar" class="arma-btn" onclick="comenzar()">¡EMPEZAR PARTIDA!</button>
+    </div>
+
+    <!-- El Juego -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Controles -->
+    <div id="ui-controls">
+        <div class="d-pad">
+            <div></div> <div class="btn-dir" id="u">↑</div> <div></div>
+            <div class="btn-dir" id="l">←</div> <div class="btn-dir" id="d">↓</div> <div class="btn-dir" id="r">→</div>
+        </div>
+        <div class="btn-shoot" id="btn-pum">PUM!</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const menu = document.getElementById('menu');
+    const controls = document.getElementById('ui-controls');
+    
+    let armaSeleccionada = "";
+    let jugando = false;
+    let frames = 0;
+    
+    // Configuración Jugador
+    let player = { x: 50, y: 0, w: 40, h: 40, hp: 100, speed: 6 };
+    let balas = [];
+    let enemigos = [];
+    let jefe = null;
+    let mov = { up: false, down: false, left: false, right: false };
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.y = canvas.height / 2;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Eventos de botones
+    function setupTouch(id, key) {
+        const el = document.getElementById(id);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); mov[key] = true; });
+        el.addEventListener('touchend', (e) => { e.preventDefault(); mov[key] = false; });
+    }
+    setupTouch('u', 'up'); setupTouch('d', 'down'); 
+    setupTouch('l', 'left'); setupTouch('r', 'right');
+
+    document.getElementById('btn-pum').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        disparar();
+    });
+
+    function seleccionar(tipo) {
+        armaSeleccionada = tipo;
+        document.getElementById('btn-iniciar').style.display = "block";
+    }
+
+    function comenzar() {
+        menu.style.display = "none";
+        controls.style.display = "flex";
+        jugando = true;
+        update();
+        setInterval(spawnEnemigo, 5000);
+    }
+
+    function disparar() {
+        if(!jugando) return;
+        let damage = armaSeleccionada === 'lanzallamas' ? 35 : (armaSeleccionada === 'sniper' ? 60 : 15);
+        balas.push({ x: player.x + player.w, y: player.y + 15, dmg: damage });
+    }
+
+    function spawnEnemigo() {
+        if(jugando) enemigos.push({ x: canvas.width, y: Math.random() * (canvas.height - 100), w: 45, h: 45 });
+    }
+
+    function update() {
+        if(!jugando) return;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        frames++;
+
+        // Movimiento suave
+        if(mov.up && player.y > 0) player.y -= player.speed;
+        if(mov.down && player.y < canvas.height - 100) player.y += player.speed;
+        if(mov.left && player.x > 0) player.x -= player.speed;
+        if(mov.right && player.x < canvas.width - 50) player.x += player.speed;
+
+        // Dibujar Jugador (Cuadrado Amarillo)
+        ctx.fillStyle = "yellow";
+        ctx.fillRect(player.x, player.y, player.w, player.h);
+
+        // Balas
+        ctx.fillStyle = "cyan";
+        balas.forEach((b, i) => {
+            b.x += 12;
+            ctx.fillRect(b.x, b.y, 15, 6);
+            if(b.x > canvas.width) balas.splice(i, 1);
+        });
+
+        // Enemigos
+        enemigos.forEach((en, i) => {
+            en.x -= 3;
+            // Cuerpo rojo
+            ctx.fillStyle = "red";
+            ctx.fillRect(en.x, en.y, en.w, en.h);
+            // Mitad verde con logo
+            ctx.fillStyle = "green";
+            ctx.fillRect(en.x + 22, en.y, 23, 45);
+            ctx.fillStyle = "white";
+            ctx.font = "bold 16px Arial";
+            ctx.fillText("N", en.x + 28, en.y + 28);
+
+            // Colisiones bala-enemigo
+            balas.forEach((b, bi) => {
+                if(b.x > en.x && b.x < en.x + en.w && b.y > en.y && b.y < en.y + en.h) {
+                    enemigos.splice(i, 1);
+                    balas.splice(bi, 1);
+                }
+            });
+        });
+
+        // Jefe (Al minuto: 3600 frames)
+        if(frames === 3600) jefe = { x: canvas.width - 150, y: canvas.height/2, w: 110, h: 110, hp: 100 };
+        
+        if(jefe) {
+            ctx.fillStyle = "red";
+            ctx.fillRect(jefe.x, jefe.y, jefe.w, jefe.h);
+            // Cuernos negros
+            ctx.fillStyle = "black";
+            ctx.beginPath();
+            ctx.moveTo(jefe.x, jefe.y); ctx.lineTo(jefe.x+20, jefe.y-40); ctx.lineTo(jefe.x+40, jefe.y); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(jefe.x+70, jefe.y); ctx.lineTo(jefe.x+90, jefe.y-40); ctx.lineTo(jefe.x+110, jefe.y); ctx.fill();
+
+            balas.forEach((b, bi) => {
+                if(b.x > jefe.x && b.x < jefe.x + jefe.w && b.y > jefe.y && b.y < jefe.y + jefe.h) {
+                    jefe.hp -= b.dmg;
+                    balas.splice(bi, 1);
+                }
+            });
+
+            if(jefe.hp <= 0) { alert("¡GANASTE!"); location.reload(); }
+        }
+
+        // HUD
+        ctx.fillStyle = "white";
+        ctx.font = "20px Arial";
+        ctx.fillText("HP: " + player.hp, 20, 40);
+        if(jefe) ctx.fillText("JEFE HP: " + jefe.hp, canvas.width - 150, 40);
+
+        requestAnimationFrame(update);
+    }
+</script>
+</body>
+</html>
